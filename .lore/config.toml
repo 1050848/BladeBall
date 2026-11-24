@@ -1,0 +1,15 @@
+remote_url = "lores://urc-uefn.live.ucs.on.epicgames.com"
+identity = "01a1bf1a17ed770899ee8497fe57372c"
+
+[store]
+max_capacity = 2000000
+eviction_delay = 30
+max_size = 10737418240
+compaction_delay = 50
+
+[file]
+direct_write = false
+flush_write = false
+
+[vfs]
+vfs_type = "None"
