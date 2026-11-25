@@ -15,7 +15,7 @@
 		"bSuppressAutomaticVersePathAssignment": false,
 		"projectVersePath": ""
 	},
-	"compatibilityVersion": "43.10",
+	"compatibilityVersion": "43.11",
 	"requiredRedirectorStartingVersion": "43.10.60458657",
 	"editorPermissions": [],
 	"epicApp": "",
