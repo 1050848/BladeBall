@@ -8,12 +8,15 @@ using { /UnrealEngine.com/Temporary/Diagnostics }
 # Controls Blade Ball gameplay
 blade_ball_manager := class(creative_device):
 
-	# Ball asset and spawn
+	# Ball asset, spawn, and speed
 	@editable
 	BallAsset : creative_prop_asset = DefaultCreativePropAsset
 
 	@editable
 	BallSpawnPoint : creative_prop = creative_prop{}
+
+	@editable
+	BallTravelTime : float = 1.5
 
 	# Spawns Ball and moves toward players when the game starts
 	OnBegin<override>()<suspends>:void=
@@ -25,8 +28,10 @@ blade_ball_manager := class(creative_device):
 			loop:
 				Players := GetPlayspace().GetPlayers()
 				
+				# Ball follows players last known position
 				if (TargetPlayer := Players[0], TargetCharacter := TargetPlayer.GetFortCharacter[]):
-					Ball.MoveTo(TargetCharacter.GetTransform(), 0.25)
+					Print("Ball launched toward player!")
+					Ball.MoveTo(TargetCharacter.GetTransform(), BallTravelTime)
 				else:
 					Sleep(0.25)
 		else:
