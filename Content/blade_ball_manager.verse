@@ -8,7 +8,6 @@ using { /UnrealEngine.com/Temporary/Diagnostics }
 # Controls Blade Ball gameplay
 blade_ball_manager := class(creative_device):
 
-	# Ball asset, spawn, and speed
 	@editable
 	BallAsset : creative_prop_asset = DefaultCreativePropAsset
 
@@ -18,9 +17,16 @@ blade_ball_manager := class(creative_device):
 	@editable
 	BallTravelTime : float = 1.5
 
+	@editable
+	DeflectButton : button_device = button_device{}
+
+	var DeflectActive : logic = false
+
 	# Spawns Ball and moves toward players when the game starts
 	OnBegin<override>()<suspends>:void=
 		SpawnResult := SpawnProp(BallAsset, BallSpawnPoint.GetTransform())
+
+		DeflectButton.InteractedWithEvent.Subscribe(OnDeflect)
 
 		if (Ball := SpawnResult(0)?):
 			Print("Blade Ball spawned successfully!")
@@ -30,9 +36,21 @@ blade_ball_manager := class(creative_device):
 				
 				# Ball follows players last known position
 				if (TargetPlayer := Players[0], TargetCharacter := TargetPlayer.GetFortCharacter[]):
-					Print("Ball launched toward player!")
 					Ball.MoveTo(TargetCharacter.GetTransform(), BallTravelTime)
 				else:
 					Sleep(0.25)
 		else:
 			Print("Failed to spawn Blade Ball.")
+
+	OnDeflect(Agent : agent):void=
+		if (DeflectActive = false):
+			set DeflectActive = true
+			Print("Deflection Active!")
+			spawn{EndDeflectWindow()}
+		else:
+			Print("Deflection is already active.")
+	
+	EndDeflectWindow()<suspends>:void=
+		Sleep(0.5)
+		set DeflectActive = false
+		Print("Deflection window ended.")
