@@ -4,6 +4,7 @@ using { /Fortnite.com/Characters }
 using { /Fortnite.com/Playspaces }
 using { /Verse.org/Simulation }
 using { /UnrealEngine.com/Temporary/Diagnostics }
+using { /UnrealEngine.com/Temporary/SpatialMath }
 
 # Controls Blade Ball gameplay
 blade_ball_manager := class(creative_device):
@@ -20,7 +21,12 @@ blade_ball_manager := class(creative_device):
 	@editable
 	DeflectButton : button_device = button_device{}
 
+	@editable
+	DeflectRange : float = 300.0
+
 	var DeflectActive : logic = false
+	var DeflectionRegistered : logic = false
+	var TargetIndex : int = 0
 
 	# Spawns Ball and moves toward players when the game starts
 	OnBegin<override>()<suspends>:void=
@@ -31,20 +37,24 @@ blade_ball_manager := class(creative_device):
 		if (Ball := SpawnResult(0)?):
 			Print("Blade Ball spawned successfully!")
 
+			spawn{MonitorBall(Ball)}
+
 			loop:
-				Players := GetPlayspace().GetPlayers()
+				Players := GetPlayspace().GetParticipants()
 				
 				# Ball follows players last known position
-				if (TargetPlayer := Players[0], TargetCharacter := TargetPlayer.GetFortCharacter[]):
+				if (TargetPlayer := Players[TargetIndex], TargetCharacter := TargetPlayer.GetFortCharacter[]):
 					Ball.MoveTo(TargetCharacter.GetTransform(), BallTravelTime)
 				else:
 					Sleep(0.25)
 		else:
 			Print("Failed to spawn Blade Ball.")
 
+	# Deflection ability
 	OnDeflect(Agent : agent):void=
 		if (DeflectActive = false):
 			set DeflectActive = true
+			set DeflectionRegistered = false
 			Print("Deflection Active!")
 			spawn{EndDeflectWindow()}
 		else:
@@ -54,3 +64,33 @@ blade_ball_manager := class(creative_device):
 		Sleep(0.5)
 		set DeflectActive = false
 		Print("Deflection window ended.")
+
+	MonitorBall(Ball : creative_prop)<suspends>:void=
+		loop:
+			Players := GetPlayspace().GetParticipants()
+
+			# Detects if ball is actually deflected
+			if (DeflectActive = true, DeflectionRegistered = false, TargetPlayer := Players[TargetIndex], TargetCharacter := TargetPlayer.GetFortCharacter[]):
+				BallPosition := Ball.GetTransform().Translation
+				PlayerPosition := TargetCharacter.GetTransform().Translation
+				DistanceToPlayer := Distance(BallPosition, PlayerPosition)
+
+				if (DistanceToPlayer <= DeflectRange):
+					set DeflectionRegistered = true
+					
+					if (DistanceToPlayer <= DeflectRange):
+						set DeflectionRegistered = true
+
+						# Deflects ball towards other players
+						if (TargetIndex = 0):
+							if (OtherPlayer := Players[1], OtherCharacter := OtherPlayer.GetFortCharacter[]):
+								set TargetIndex = 1
+								Print("Ball redirected toward second player!")
+							else:
+								Print("No second player available.")
+						else:
+							if (OtherPlayer := Players[0], OtherCharacter := OtherPlayer.GetFortCharacter[]):
+								set TargetIndex = 0
+								Print("Ball redirected toward first player!")
+
+			Sleep(0.05)
