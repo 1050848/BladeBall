@@ -27,12 +27,15 @@ blade_ball_manager := class(creative_device):
 	var DeflectActive : logic = false
 	var DeflectionRegistered : logic = false
 	var TargetIndex : int = 0
+	var CurrentTravelTime : float = 1.5
 
 	# Spawns Ball and moves toward players when the game starts
 	OnBegin<override>()<suspends>:void=
 		SpawnResult := SpawnProp(BallAsset, BallSpawnPoint.GetTransform())
 
 		DeflectButton.InteractedWithEvent.Subscribe(OnDeflect)
+
+		set CurrentTravelTime = BallTravelTime
 
 		if (Ball := SpawnResult(0)?):
 			Print("Blade Ball spawned successfully!")
@@ -44,7 +47,7 @@ blade_ball_manager := class(creative_device):
 				
 				# Ball follows players last known position
 				if (TargetPlayer := Players[TargetIndex], TargetCharacter := TargetPlayer.GetFortCharacter[]):
-					Ball.MoveTo(TargetCharacter.GetTransform(), BallTravelTime)
+					Ball.MoveTo(TargetCharacter.GetTransform(), CurrentTravelTime)
 				else:
 					Sleep(0.25)
 		else:
@@ -77,20 +80,28 @@ blade_ball_manager := class(creative_device):
 
 				if (DistanceToPlayer <= DeflectRange):
 					set DeflectionRegistered = true
-					
-					if (DistanceToPlayer <= DeflectRange):
-						set DeflectionRegistered = true
 
-						# Deflects ball towards other players
-						if (TargetIndex = 0):
-							if (OtherPlayer := Players[1], OtherCharacter := OtherPlayer.GetFortCharacter[]):
-								set TargetIndex = 1
-								Print("Ball redirected toward second player!")
-							else:
-								Print("No second player available.")
+					#Increase ball speed
+					if (CurrentTravelTime > 0.3):
+						NewTravelTime := CurrentTravelTime * 0.9
+
+						if (NewTravelTime < 0.3):
+							set CurrentTravelTime = 0.3
 						else:
-							if (OtherPlayer := Players[0], OtherCharacter := OtherPlayer.GetFortCharacter[]):
-								set TargetIndex = 0
-								Print("Ball redirected toward first player!")
+							set CurrentTravelTime = NewTravelTime
+
+						Print("Ball speed increased!")
+
+					# Deflects ball towards other players
+					if (TargetIndex = 0):
+						if (OtherPlayer := Players[1], OtherCharacter := OtherPlayer.GetFortCharacter[]):
+							set TargetIndex = 1
+							Print("Ball redirected toward second player!")
+						else:
+							Print("No second player available.")
+					else:
+						if (OtherPlayer := Players[0], OtherCharacter := OtherPlayer.GetFortCharacter[]):
+							set TargetIndex = 0
+							Print("Ball redirected toward first player!")
 
 			Sleep(0.05)
