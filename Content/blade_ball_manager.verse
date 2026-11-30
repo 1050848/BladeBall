@@ -3,6 +3,7 @@ using { /Fortnite.com/Devices }
 using { /Fortnite.com/Characters }
 using { /Fortnite.com/Playspaces }
 using { /Verse.org/Simulation }
+using { /Verse.org/Verse }
 using { /UnrealEngine.com/Temporary/Diagnostics }
 using { /UnrealEngine.com/Temporary/SpatialMath }
 
@@ -29,6 +30,8 @@ blade_ball_manager := class(creative_device):
 	var TargetIndex : int = 0
 	var CurrentTravelTime : float = 1.5
 
+	TargetChangedEvent : event() = event{}
+
 	# Spawns Ball and moves toward players when the game starts
 	OnBegin<override>()<suspends>:void=
 		SpawnResult := SpawnProp(BallAsset, BallSpawnPoint.GetTransform())
@@ -47,7 +50,9 @@ blade_ball_manager := class(creative_device):
 				
 				# Ball follows players last known position
 				if (TargetPlayer := Players[TargetIndex], TargetCharacter := TargetPlayer.GetFortCharacter[]):
-					Ball.MoveTo(TargetCharacter.GetTransform(), CurrentTravelTime)
+					race:
+						MoveBallToTarget(Ball, TargetCharacter.GetTransform())
+						WaitForTargetChange()
 				else:
 					Sleep(0.25)
 		else:
@@ -67,6 +72,12 @@ blade_ball_manager := class(creative_device):
 		Sleep(0.5)
 		set DeflectActive = false
 		Print("Deflection window ended.")
+
+	MoveBallToTarget(Ball : creative_prop, TargetTransform : transform)<suspends>:void=
+		Ball.MoveTo(TargetTransform, CurrentTravelTime)
+
+	WaitForTargetChange()<suspends>:void=
+		TargetChangedEvent.Await()
 
 	MonitorBall(Ball : creative_prop)<suspends>:void=
 		loop:
@@ -96,12 +107,14 @@ blade_ball_manager := class(creative_device):
 					if (TargetIndex = 0):
 						if (OtherPlayer := Players[1], OtherCharacter := OtherPlayer.GetFortCharacter[]):
 							set TargetIndex = 1
+							TargetChangedEvent.Signal()
 							Print("Ball redirected toward second player!")
 						else:
 							Print("No second player available.")
 					else:
 						if (OtherPlayer := Players[0], OtherCharacter := OtherPlayer.GetFortCharacter[]):
 							set TargetIndex = 0
+							TargetChangedEvent.Signal()
 							Print("Ball redirected toward first player!")
 
 			Sleep(0.05)
