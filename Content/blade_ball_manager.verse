@@ -29,7 +29,7 @@ blade_ball_manager := class(creative_device):
 	@editable
 	HitRange : float = 100.0
 
-	var DeflectActive : logic = false
+	var DeflectActiveByPlayer : [agent]logic = map{}
 	var DeflectionRegistered : logic = false
 	var TargetIndex : int = 0
 	var CurrentTravelTime : float = 1.5
@@ -46,6 +46,10 @@ blade_ball_manager := class(creative_device):
 		DeflectInput.PressedEvent.Subscribe(OnDeflect)
 
 		set CurrentTravelTime = BallTravelTime
+		
+		for (Participant : GetPlayspace().GetParticipants()):
+			if (set DeflectActiveByPlayer[Participant] = false):
+				Print("Player deflection initialized!")
 
 		if (Ball := SpawnResult(0)?):
 			Print("Blade Ball spawned successfully!")
@@ -67,24 +71,25 @@ blade_ball_manager := class(creative_device):
 
 	# Deflection ability
 	OnDeflect(Agent : agent):void=
-		if (DeflectActive = false):
-			set DeflectActive = true
-			set DeflectionRegistered = false
-			Print("Deflection Active!")
-			spawn{EndDeflectWindow()}
+		if (DeflectActive := DeflectActiveByPlayer[Agent], DeflectActive = false):
+			if (set DeflectActiveByPlayer[Agent] = true):
+				Print("Deflection Active!")
+				spawn{EndDeflectWindow(Agent)}
 		else:
 			Print("Deflection is already active.")
 	
-	EndDeflectWindow()<suspends>:void=
+	EndDeflectWindow(Agent : agent)<suspends>:void=
 		Sleep(0.5)
-		set DeflectActive = false
-		Print("Deflection window ended.")
+		
+		if (set DeflectActiveByPlayer[Agent] = false):
+			Print("Deflection window ended.")
 
 	MoveBallToTarget(Ball : creative_prop, TargetTransform : transform)<suspends>:void=
 		Ball.MoveTo(TargetTransform, CurrentTravelTime)
 
 	WaitForTargetChange()<suspends>:void=
 		TargetChangedEvent.Await()
+
 
 	MonitorBall(Ball : creative_prop)<suspends>:void=
 		loop:
@@ -95,64 +100,68 @@ blade_ball_manager := class(creative_device):
 				PlayerPosition := TargetCharacter.GetTransform().Translation
 				DistanceToPlayer := Distance(BallPosition, PlayerPosition)
 
-				# Successful Deflection
-				if (DeflectActive = true, DeflectionRegistered = false, DistanceToPlayer <= DeflectRange):  
-					set DeflectionRegistered = true
+				if (TargetDeflectActive := DeflectActiveByPlayer[TargetPlayer]):
 
-					if (CurrentTravelTime > 0.3):
-						NewTravelTime := CurrentTravelTime * 0.9
+					# Successful Deflection
+					if (TargetDeflectActive = true, DeflectionRegistered = false, DistanceToPlayer <= DeflectRange):
+						set DeflectionRegistered = true
 
-						if (NewTravelTime < 0.3):
-							set CurrentTravelTime = 0.3
+						if (CurrentTravelTime > 0.3):
+							NewTravelTime := CurrentTravelTime * 0.9
+
+							if (NewTravelTime < 0.3):
+								set CurrentTravelTime = 0.3
+							else:
+								set CurrentTravelTime = NewTravelTime
+
+							Print("Ball speed increased!")
+
+						# Avoid eliminated targets
+						if (TargetIndex = 0):
+							if (SecondPlayerEliminated = false, OtherPlayer := Players[1], OtherCharacter := OtherPlayer.GetFortCharacter[]):
+								set TargetIndex = 1
+								set DeflectionRegistered = false
+								TargetChangedEvent.Signal()
+								Print("Ball redirected toward second player!")
+							else:
+								Print("No remaining target.")
 						else:
-							set CurrentTravelTime = NewTravelTime
-							
-						Print("Ball speed increased!")
+							if (FirstPlayerEliminated = false, OtherPlayer := Players[0], OtherCharacter := OtherPlayer.GetFortCharacter[]):
+								set TargetIndex = 0
+								set DeflectionRegistered = false
+								TargetChangedEvent.Signal()
+								Print("Ball redirected toward first player!")
+							else:
+								Print("No remaining target.")
 
-					# Avoid eliminated targets
-					if (TargetIndex = 0):
-						if (SecondPlayerEliminated = false, OtherPlayer := Players[1], OtherCharacter := OtherPlayer.GetFortCharacter[]):
-							set TargetIndex = 1
-							TargetChangedEvent.Signal()
-							Print("Ball redirected toward second player!")
+					# Eliminate player when the ball hits
+					else if (TargetDeflectActive = false, DistanceToPlayer <= HitRange):
+						set DeflectionRegistered = true
+
+						if (TargetIndex = 0):
+							set FirstPlayerEliminated = true
+							TargetCharacter.Damage(5000.0)
+							Print("First player eliminated!")
+
+							if (SecondPlayerEliminated = false):
+								set TargetIndex = 1
+								set DeflectionRegistered = false
+								TargetChangedEvent.Signal()
+								Print("Targeting second player!")
+							else:
+								Print("Both players eliminated!")
+
 						else:
-							Print("No remaining target.")
-					else:
-						if (FirstPlayerEliminated = false, OtherPlayer := Players[0], OtherCharacter := OtherPlayer.GetFortCharacter[]):
-							set TargetIndex = 0
-							TargetChangedEvent.Signal()
-							Print("Ball redirected toward first player!")
-						else:
-							Print("No remaining target.")
+							set SecondPlayerEliminated = true
+							TargetCharacter.Damage(5000.0)
+							Print("Second player eliminated!")
 
-				# Eliminate player when the ball hits
-				else if (DeflectActive = false, DistanceToPlayer <= HitRange):
-					set DeflectionRegistered = true
+							if (FirstPlayerEliminated = false):
+								set TargetIndex = 0
+								set DeflectionRegistered = false
+								TargetChangedEvent.Signal()
+								Print("Targeting first player!")
+							else:
+								Print("Both players eliminated!")
 
-					if (TargetIndex = 0):
-						set FirstPlayerEliminated = true
-						TargetCharacter.Damage(5000.0)
-						Print("First player eliminated!")
-
-						if (SecondPlayerEliminated = false):
-							set TargetIndex = 1
-							set DeflectionRegistered = false
-							TargetChangedEvent.Signal()
-							Print("Targeting second player!")
-						else:
-							Print("Both players eliminated!")
-
-					else:
-						# Eliminate second player
-						set SecondPlayerEliminated = true
-						TargetCharacter.Damage(5000.0)
-						Print("Second player eliminated!")
-
-						if (FirstPlayerEliminated = false):
-							set TargetIndex = 0
-							set DeflectionRegistered = false
-							TargetChangedEvent.Signal()
-							Print("Targeting first player!")
-						else:
-							Print("Both players eliminated!")
 			Sleep(0.05)
