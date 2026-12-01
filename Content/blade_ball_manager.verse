@@ -2,6 +2,7 @@
 using { /Fortnite.com/Devices }
 using { /Fortnite.com/Characters }
 using { /Fortnite.com/Playspaces }
+using { /Fortnite.com/Game }
 using { /Verse.org/Simulation }
 using { /Verse.org/Verse }
 using { /UnrealEngine.com/Temporary/Diagnostics }
@@ -25,12 +26,18 @@ blade_ball_manager := class(creative_device):
 	@editable
 	DeflectRange : float = 300.0
 
+	@editable
+	HitRange : float = 100.0
+
 	var DeflectActive : logic = false
 	var DeflectionRegistered : logic = false
 	var TargetIndex : int = 0
 	var CurrentTravelTime : float = 1.5
 
-	TargetChangedEvent : event() = event{}
+	var FirstPlayerEliminated : logic = false
+	var SecondPlayerEliminated : logic = false
+
+	TargetChangedEvent : event() = event(){}
 
 	# Spawns Ball and moves toward players when the game starts
 	OnBegin<override>()<suspends>:void=
@@ -83,16 +90,15 @@ blade_ball_manager := class(creative_device):
 		loop:
 			Players := GetPlayspace().GetParticipants()
 
-			# Detects if ball is actually deflected
-			if (DeflectActive = true, DeflectionRegistered = false, TargetPlayer := Players[TargetIndex], TargetCharacter := TargetPlayer.GetFortCharacter[]):
+			if (TargetPlayer := Players[TargetIndex], TargetCharacter := TargetPlayer.GetFortCharacter[]):
 				BallPosition := Ball.GetTransform().Translation
 				PlayerPosition := TargetCharacter.GetTransform().Translation
 				DistanceToPlayer := Distance(BallPosition, PlayerPosition)
 
-				if (DistanceToPlayer <= DeflectRange):
+				# Successful Deflection
+				if (DeflectActive = true, DeflectionRegistered = false, DistanceToPlayer <= DeflectRange):  
 					set DeflectionRegistered = true
 
-					#Increase ball speed
 					if (CurrentTravelTime > 0.3):
 						NewTravelTime := CurrentTravelTime * 0.9
 
@@ -100,21 +106,53 @@ blade_ball_manager := class(creative_device):
 							set CurrentTravelTime = 0.3
 						else:
 							set CurrentTravelTime = NewTravelTime
-
+							
 						Print("Ball speed increased!")
 
-					# Deflects ball towards other players
+					# Avoid eliminated targets
 					if (TargetIndex = 0):
-						if (OtherPlayer := Players[1], OtherCharacter := OtherPlayer.GetFortCharacter[]):
+						if (SecondPlayerEliminated = false, OtherPlayer := Players[1], OtherCharacter := OtherPlayer.GetFortCharacter[]):
 							set TargetIndex = 1
 							TargetChangedEvent.Signal()
 							Print("Ball redirected toward second player!")
 						else:
-							Print("No second player available.")
+							Print("No remaining target.")
 					else:
-						if (OtherPlayer := Players[0], OtherCharacter := OtherPlayer.GetFortCharacter[]):
+						if (FirstPlayerEliminated = false, OtherPlayer := Players[0], OtherCharacter := OtherPlayer.GetFortCharacter[]):
 							set TargetIndex = 0
 							TargetChangedEvent.Signal()
 							Print("Ball redirected toward first player!")
+						else:
+							Print("No remaining target.")
 
+				# Eliminate player when the ball hits
+				else if (DeflectActive = false, DistanceToPlayer <= HitRange):
+					set DeflectionRegistered = true
+
+					if (TargetIndex = 0):
+						set FirstPlayerEliminated = true
+						TargetCharacter.Damage(5000.0)
+						Print("First player eliminated!")
+
+						if (SecondPlayerEliminated = false):
+							set TargetIndex = 1
+							set DeflectionRegistered = false
+							TargetChangedEvent.Signal()
+							Print("Targeting second player!")
+						else:
+							Print("Both players eliminated!")
+
+					else:
+						# Eliminate second player
+						set SecondPlayerEliminated = true
+						TargetCharacter.Damage(5000.0)
+						Print("Second player eliminated!")
+
+						if (FirstPlayerEliminated = false):
+							set TargetIndex = 0
+							set DeflectionRegistered = false
+							TargetChangedEvent.Signal()
+							Print("Targeting first player!")
+						else:
+							Print("Both players eliminated!")
 			Sleep(0.05)
