@@ -21,7 +21,7 @@ blade_ball_manager := class(creative_device):
 	BallTravelTime : float = 1.5
 
 	@editable
-	DeflectButton : button_device = button_device{}
+	DeflectInput : input_trigger_device = input_trigger_device{}
 
 	@editable
 	DeflectRange : float = 300.0
@@ -43,7 +43,7 @@ blade_ball_manager := class(creative_device):
 	OnBegin<override>()<suspends>:void=
 		SpawnResult := SpawnProp(BallAsset, BallSpawnPoint.GetTransform())
 
-		DeflectButton.InteractedWithEvent.Subscribe(OnDeflect)
+		DeflectInput.PressedEvent.Subscribe(OnDeflect)
 
 		set CurrentTravelTime = BallTravelTime
 
