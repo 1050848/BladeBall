@@ -14,8 +14,20 @@ var PlayerRoundWins : weak_map(player, int) = map{}
 var PlayerLastCompletedRound : weak_map(player, int) = map{}
 
 # Formats the leaderboard text
-ScoreboardMessage<localizes>(PlayerOneScore : int, PlayerTwoScore : int) : message =
-	"BLADE BALL  |  PLAYER 1: {PlayerOneScore}  |  PLAYER 2: {PlayerTwoScore}"
+ScoreboardMessage<localizes>(PlayerOne : agent, PlayerOneScore : int, PlayerTwo : agent, PlayerTwoScore : int) : message =
+	"BLADE BALL  |  {PlayerOne}: {PlayerOneScore}  |  {PlayerTwo}: {PlayerTwoScore}"
+ScoreboardWaitingMessage<localizes>(PlayerOne : agent, PlayerOneScore : int) : message =
+	"BLADE BALL  |  {PlayerOne}: {PlayerOneScore}  |  Waiting for player..."
+
+# Match-end screen messages
+MatchEndHiddenMessage<localizes>():message =
+	""
+
+MatchEndWinnerMessage<localizes>(Winner : agent, PlayerOne : agent, PlayerOneScore : int, PlayerTwo : agent, PlayerTwoScore : int) : message =
+	"MATCH OVER\n{Winner} WINS!\n\nFINAL SCORE\n{PlayerOne}: {PlayerOneScore}  |  {PlayerTwo}: {PlayerTwoScore}"
+
+MatchEndDrawMessage<localizes>(PlayerOne : agent, PlayerOneScore : int, PlayerTwo : agent, PlayerTwoScore : int) : message =
+	"MATCH OVER\nDRAW!\n\nFINAL SCORE\n{PlayerOne}: {PlayerOneScore}  |  {PlayerTwo}: {PlayerTwoScore}"
 
 # Controls Blade Ball gameplay
 blade_ball_manager := class(creative_device):
@@ -56,6 +68,7 @@ blade_ball_manager := class(creative_device):
 	var WinnerIndex : int = -1
 	var CurrentRound : int = 1
 	var ScoreboardWidgets : [player]text_block = map{}
+	var MatchEndWidgets : [player]text_block = map{}
 
 	TargetChangedEvent : event() = event(){}
 
@@ -81,6 +94,7 @@ blade_ball_manager := class(creative_device):
 		# Create a scoreboard for each player
 		for (Player : HumanPlayers):
 			CreateScoreboard(Player)
+			CreateMatchEndScreen(Player)
 
 		RefreshScoreboard()
 
@@ -171,7 +185,7 @@ blade_ball_manager := class(creative_device):
 	CreateScoreboard(Player : player):void=
 		if (PlayerUI := GetPlayerUI[Player]):
 			ScoreText := text_block:
-				DefaultText := ScoreboardMessage(0, 0)
+				DefaultText := ScoreboardWaitingMessage(Player, 0)
 
 			ScoreboardCanvas := canvas:
 				Slots := array:
@@ -189,25 +203,92 @@ blade_ball_manager := class(creative_device):
 			if (set ScoreboardWidgets[Player] = ScoreText):
 				Print("Scoreboard created!")
 
+# Creates the match-end screen for one player
+	CreateMatchEndScreen(Player : player):void=
+		if (PlayerUI := GetPlayerUI[Player]):
+			MatchEndText := text_block:
+				DefaultText := MatchEndHiddenMessage()
+
+			MatchEndCanvas := canvas:
+				Slots := array:
+					canvas_slot:
+						Anchors := anchors:
+							Minimum := vector2{X := 0.5, Y := 0.5}
+							Maximum := vector2{X := 0.5, Y := 0.5}
+						Offsets := margin{Left := -350.0, Top := -100.0, Right := 700.0, Bottom := 200.0}
+						Alignment := vector2{X := 0.5, Y := 0.5}
+						SizeToContent := true
+						Widget := MatchEndText
+
+			PlayerUI.AddWidget(MatchEndCanvas)
+
+			if (set MatchEndWidgets[Player] = MatchEndText):
+				Print("Match-end screen created!")
+
 	# Updates every player's scoreboard
 	RefreshScoreboard():void=
 		Players := GetPlayspace().GetPlayers()
 
-		var PlayerOneScore : int = 0
-		var PlayerTwoScore : int = 0
-
-		if (PlayerOne := Players[0], Score := PlayerRoundWins[PlayerOne]):
-			set PlayerOneScore = Score
-
-		if (PlayerTwo := Players[1], Score := PlayerRoundWins[PlayerTwo]):
-			set PlayerTwoScore = Score
-
 		for (Player : Players):
 			if (ScoreText := ScoreboardWidgets[Player]):
-				ScoreText.SetText(ScoreboardMessage(PlayerOneScore, PlayerTwoScore))
+
+				# Two real players are present
+				if (PlayerOne := Players[0], PlayerTwo := Players[1]):
+					var PlayerOneScore : int = 0
+					var PlayerTwoScore : int = 0
+
+					if (Score := PlayerRoundWins[PlayerOne]):
+						set PlayerOneScore = Score
+
+					if (Score := PlayerRoundWins[PlayerTwo]):
+						set PlayerTwoScore = Score
+
+					ScoreText.SetText(ScoreboardMessage(PlayerOne, PlayerOneScore, PlayerTwo, PlayerTwoScore))
+
+				# Only one real player is present
+				else if (PlayerOne := Players[0]):
+					var PlayerOneScore : int = 0
+
+					if (Score := PlayerRoundWins[PlayerOne]):
+						set PlayerOneScore = Score
+
+					ScoreText.SetText(ScoreboardWaitingMessage(PlayerOne, PlayerOneScore))
+
+	# Displays the final match results
+	ShowMatchEndScreen():void=
+		Players := GetPlayspace().GetPlayers()
+
+		if (PlayerOne := Players[0], PlayerTwo := Players[1]):
+			var PlayerOneScore : int = 0
+			var PlayerTwoScore : int = 0
+
+			if (Score := PlayerRoundWins[PlayerOne]):
+				set PlayerOneScore = Score
+
+			if (Score := PlayerRoundWins[PlayerTwo]):
+				set PlayerTwoScore = Score
+
+			if (PlayerOneScore > PlayerTwoScore):
+				for (Player : Players):
+					if (MatchEndText := MatchEndWidgets[Player]):
+						MatchEndText.SetText(MatchEndWinnerMessage(PlayerOne, PlayerOne, PlayerOneScore, PlayerTwo, PlayerTwoScore))
+
+			else if (PlayerTwoScore > PlayerOneScore):
+				for (Player : Players):
+					if (MatchEndText := MatchEndWidgets[Player]):
+						MatchEndText.SetText(MatchEndWinnerMessage(PlayerTwo, PlayerOne, PlayerOneScore, PlayerTwo, PlayerTwoScore))
+
+			else:
+				for (Player : Players):
+					if (MatchEndText := MatchEndWidgets[Player]):
+						MatchEndText.SetText(MatchEndDrawMessage(PlayerOne, PlayerOneScore, PlayerTwo, PlayerTwoScore))
 
 	EndRound(Winner : int):void=
 		set RoundActive = false
+
+		if (CurrentRound >= TotalRounds):
+			ShowMatchEndScreen()
+
 		set WinnerIndex = Winner
 
 		Players := GetPlayspace().GetParticipants()
