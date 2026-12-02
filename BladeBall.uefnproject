@@ -13,7 +13,7 @@
 			"8ddacc26-c925-428e-b5f7-e930c93f6889": "8ddacc26-c925-428e-b5f7-e930c93f6889"
 		},
 		"bSuppressAutomaticVersePathAssignment": false,
-		"projectVersePath": ""
+		"projectVersePath": "/mundizle@fortnite.com/BladeBall"
 	},
 	"compatibilityVersion": "43.11",
 	"requiredRedirectorStartingVersion": "43.10.60458657",
@@ -32,10 +32,10 @@
 	{
 		"matchmaking":
 		{
-			"maxPlayers": 16,
-			"maxTeamCount": 16,
-			"maxTeamSize": 16,
-			"maxSocialPartySize": 16,
+			"maxPlayers": 2,
+			"maxTeamCount": 2,
+			"maxTeamSize": 2,
+			"maxSocialPartySize": 2,
 			"allowJoinInProgress": true,
 			"allowSquadFillOption": false,
 			"islandQueuePrivacy": "Public",
@@ -60,6 +60,56 @@
 				"bEnableOneFilePerEntity": false
 			},
 			"version": 1
+		},
+		"ugcLocalization":
+		{
+			"nativeCulture": "en",
+			"culturesToGenerate": [
+				"ar",
+				"de",
+				"en",
+				"es",
+				"es-419",
+				"fr",
+				"id",
+				"it",
+				"ja",
+				"ko",
+				"pl",
+				"pt-BR",
+				"ru",
+				"th",
+				"tr",
+				"vi",
+				"zh-Hans",
+				"zh-Hant"
+			],
+			"poFormat": "Unreal"
+		},
+		"autoLocalization":
+		{
+			"bAutoBuildLocalization": true,
+			"cultures": [
+				"ar",
+				"de",
+				"en",
+				"es",
+				"es-419",
+				"fr",
+				"id",
+				"it",
+				"ja",
+				"ko",
+				"pl",
+				"pt-BR",
+				"ru",
+				"th",
+				"tr",
+				"vi",
+				"zh-Hans",
+				"zh-Hant"
+			],
+			"mode": "Untranslated"
 		}
 	}
 }
