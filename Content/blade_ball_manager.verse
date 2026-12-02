@@ -29,6 +29,15 @@ MatchEndWinnerMessage<localizes>(Winner : agent, PlayerOne : agent, PlayerOneSco
 MatchEndDrawMessage<localizes>(PlayerOne : agent, PlayerOneScore : int, PlayerTwo : agent, PlayerTwoScore : int) : message =
 	"MATCH OVER\nDRAW!\n\nFINAL SCORE\n{PlayerOne}: {PlayerOneScore}  |  {PlayerTwo}: {PlayerTwoScore}"
 
+CountdownHiddenMessage<localizes>():message =
+	""
+
+CountdownNumberMessage<localizes>(Count : int):message =
+	"{Count}..."
+
+CountdownGoMessage<localizes>():message =
+	"GO!"
+
 # Controls Blade Ball gameplay
 blade_ball_manager := class(creative_device):
 
@@ -69,6 +78,7 @@ blade_ball_manager := class(creative_device):
 	var CurrentRound : int = 1
 	var ScoreboardWidgets : [player]text_block = map{}
 	var MatchEndWidgets : [player]text_block = map{}
+	var CountdownWidgets : [player]text_block = map{}
 
 	TargetChangedEvent : event() = event(){}
 
@@ -95,6 +105,7 @@ blade_ball_manager := class(creative_device):
 		for (Player : HumanPlayers):
 			CreateScoreboard(Player)
 			CreateMatchEndScreen(Player)
+			CreateCountdownScreen(Player)
 
 		RefreshScoreboard()
 
@@ -133,15 +144,18 @@ blade_ball_manager := class(creative_device):
 			spawn{MonitorBall(Ball)}
 
 			loop:
-				Players := GetPlayspace().GetParticipants()
-				
-				# Ball follows players last known position
-				if (TargetPlayer := Players[TargetIndex], TargetCharacter := TargetPlayer.GetFortCharacter[]):
-					race:
-						MoveBallToTarget(Ball, TargetCharacter.GetTransform())
-						WaitForTargetChange()
+				if (RoundActive = false):
+					Sleep(0.1)
 				else:
-					Sleep(0.25)
+					Players := GetPlayspace().GetParticipants()
+
+					# Ball follows players last known position
+					if (TargetPlayer := Players[TargetIndex], TargetCharacter := TargetPlayer.GetFortCharacter[]):
+						race:
+							MoveBallToTarget(Ball, TargetCharacter.GetTransform())
+							WaitForTargetChange()
+					else:
+						Sleep(0.25)
 		else:
 			Print("Failed to spawn Blade Ball.")
 
@@ -203,7 +217,7 @@ blade_ball_manager := class(creative_device):
 			if (set ScoreboardWidgets[Player] = ScoreText):
 				Print("Scoreboard created!")
 
-# Creates the match-end screen for one player
+	# Creates the match-end screen for one player
 	CreateMatchEndScreen(Player : player):void=
 		if (PlayerUI := GetPlayerUI[Player]):
 			MatchEndText := text_block:
@@ -224,6 +238,54 @@ blade_ball_manager := class(creative_device):
 
 			if (set MatchEndWidgets[Player] = MatchEndText):
 				Print("Match-end screen created!")
+
+	# Creates countdown screen
+	CreateCountdownScreen(Player : player):void=
+		if (PlayerUI := GetPlayerUI[Player]):
+			CountdownText := text_block:
+				DefaultText := CountdownHiddenMessage()
+
+			CountdownCanvas := canvas:
+				Slots := array:
+					canvas_slot:
+						Anchors := anchors:
+							Minimum := vector2{X := 0.5, Y := 0.5}
+							Maximum := vector2{X := 0.5, Y := 0.5}
+						Offsets := margin{Left := -150.0, Top := -50.0, Right := 300.0, Bottom := 100.0}
+						Alignment := vector2{X := 0.5, Y := 0.5}
+						SizeToContent := true
+						Widget := CountdownText
+
+			PlayerUI.AddWidget(CountdownCanvas)
+
+			if (set CountdownWidgets[Player] = CountdownText):
+				Print("Countdown screen created!")
+
+	# Updates countdown text for everyone
+	UpdateCountdown(Text : message):void=
+		for (Player : GetPlayspace().GetPlayers()):
+			if (CountdownText := CountdownWidgets[Player]):
+				CountdownText.SetText(Text)
+
+	# Runs the 3-second countdown
+	RunRoundCountdown()<suspends>:void=
+		UpdateCountdown(CountdownNumberMessage(3))
+		Sleep(1.0)
+
+		UpdateCountdown(CountdownNumberMessage(2))
+		Sleep(1.0)
+
+		UpdateCountdown(CountdownNumberMessage(1))
+		Sleep(1.0)
+
+		UpdateCountdown(CountdownGoMessage())
+		Sleep(0.75)
+
+		UpdateCountdown(CountdownHiddenMessage())
+
+		set RoundActive = true
+		TargetChangedEvent.Signal()
+		Print("Round countdown finished!")
 
 	# Updates every player's scoreboard
 	RefreshScoreboard():void=
@@ -325,7 +387,7 @@ blade_ball_manager := class(creative_device):
 			Print("DRAW! Both players eliminated.")
 
 	OnRoundBegin(Args : tuple()):void=
-		set RoundActive = true
+		set RoundActive = false
 		set FirstPlayerEliminated = false
 		set SecondPlayerEliminated = false
 		set DeflectionRegistered = false
@@ -341,8 +403,8 @@ blade_ball_manager := class(creative_device):
 			if (Ball.TeleportTo[BallSpawnPoint.GetTransform()]):
 				Print("Ball reset to spawn point!")
 
-		TargetChangedEvent.Signal()
-		Print("New round started!")
+		spawn{RunRoundCountdown()}
+		Print("New round countdown started!")
 
 	MonitorBall(Ball : creative_prop)<suspends>:void=
 		loop:
