@@ -36,6 +36,8 @@ blade_ball_manager := class(creative_device):
 
 	var FirstPlayerEliminated : logic = false
 	var SecondPlayerEliminated : logic = false
+	var RoundActive : logic = true
+	var WinnerIndex : int = -1
 
 	TargetChangedEvent : event() = event(){}
 
@@ -90,11 +92,24 @@ blade_ball_manager := class(creative_device):
 	WaitForTargetChange()<suspends>:void=
 		TargetChangedEvent.Await()
 
+	EndRound(Winner : int):void=
+		set RoundActive = false
+		set WinnerIndex = Winner
+
+		if (Winner = 0):
+			Print("PLAYER 1 WINS!")
+		else if (Winner = 1):
+			Print("PLAYER 2 WINS!")
+		else:
+			Print("DRAW! Both players eliminated.")
 
 	MonitorBall(Ball : creative_prop)<suspends>:void=
 		loop:
 			Players := GetPlayspace().GetParticipants()
-
+			
+			if (RoundActive = false):
+				break
+			
 			if (TargetPlayer := Players[TargetIndex], TargetCharacter := TargetPlayer.GetFortCharacter[]):
 				BallPosition := Ball.GetTransform().Translation
 				PlayerPosition := TargetCharacter.GetTransform().Translation
@@ -144,12 +159,9 @@ blade_ball_manager := class(creative_device):
 							Print("First player eliminated!")
 
 							if (SecondPlayerEliminated = false):
-								set TargetIndex = 1
-								set DeflectionRegistered = false
-								TargetChangedEvent.Signal()
-								Print("Targeting second player!")
+								EndRound(1)
 							else:
-								Print("Both players eliminated!")
+								EndRound(-1)
 
 						else:
 							set SecondPlayerEliminated = true
@@ -157,11 +169,8 @@ blade_ball_manager := class(creative_device):
 							Print("Second player eliminated!")
 
 							if (FirstPlayerEliminated = false):
-								set TargetIndex = 0
-								set DeflectionRegistered = false
-								TargetChangedEvent.Signal()
-								Print("Targeting first player!")
+								EndRound(0)
 							else:
-								Print("Both players eliminated!")
+								EndRound(-1)
 
 			Sleep(0.05)
