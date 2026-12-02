@@ -24,6 +24,9 @@ blade_ball_manager := class(creative_device):
 	DeflectInput : input_trigger_device = input_trigger_device{}
 
 	@editable
+	RoundSettings : round_settings_device = round_settings_device{}
+
+	@editable
 	DeflectRange : float = 300.0
 
 	@editable
@@ -33,6 +36,7 @@ blade_ball_manager := class(creative_device):
 	var DeflectionRegistered : logic = false
 	var TargetIndex : int = 0
 	var CurrentTravelTime : float = 1.5
+	var BallReference : ?creative_prop = false
 
 	var FirstPlayerEliminated : logic = false
 	var SecondPlayerEliminated : logic = false
@@ -46,6 +50,7 @@ blade_ball_manager := class(creative_device):
 		SpawnResult := SpawnProp(BallAsset, BallSpawnPoint.GetTransform())
 
 		DeflectInput.PressedEvent.Subscribe(OnDeflect)
+		RoundSettings.RoundBeginEvent.Subscribe(OnRoundBegin)
 
 		set CurrentTravelTime = BallTravelTime
 		
@@ -55,6 +60,7 @@ blade_ball_manager := class(creative_device):
 
 		if (Ball := SpawnResult(0)?):
 			Print("Blade Ball spawned successfully!")
+			set BallReference = option{Ball}
 
 			spawn{MonitorBall(Ball)}
 
@@ -96,81 +102,109 @@ blade_ball_manager := class(creative_device):
 		set RoundActive = false
 		set WinnerIndex = Winner
 
-		if (Winner = 0):
+		Players := GetPlayspace().GetParticipants()
+
+		if (Winner = 0, WinningAgent := Players[0]):
 			Print("PLAYER 1 WINS!")
-		else if (Winner = 1):
+			RoundSettings.EndRound(WinningAgent)
+		else if (Winner = 1, WinningAgent := Players[1]):
 			Print("PLAYER 2 WINS!")
+			RoundSettings.EndRound(WinningAgent)
 		else:
 			Print("DRAW! Both players eliminated.")
 
+	OnRoundBegin(Args : tuple()):void=
+		set RoundActive = true
+		set FirstPlayerEliminated = false
+		set SecondPlayerEliminated = false
+		set DeflectionRegistered = false
+		set TargetIndex = 0
+		set CurrentTravelTime = BallTravelTime
+		set WinnerIndex = -1
+
+		for (Participant : GetPlayspace().GetParticipants()):
+			if (set DeflectActiveByPlayer[Participant] = false):
+				Print("Player deflection reset!")
+
+		if (Ball := BallReference?):
+			if (Ball.TeleportTo[BallSpawnPoint.GetTransform()]):
+				Print("Ball reset to spawn point!")
+
+		TargetChangedEvent.Signal()
+		Print("New round started!")
+
 	MonitorBall(Ball : creative_prop)<suspends>:void=
 		loop:
-			Players := GetPlayspace().GetParticipants()
-			
 			if (RoundActive = false):
-				break
-			
-			if (TargetPlayer := Players[TargetIndex], TargetCharacter := TargetPlayer.GetFortCharacter[]):
-				BallPosition := Ball.GetTransform().Translation
-				PlayerPosition := TargetCharacter.GetTransform().Translation
-				DistanceToPlayer := Distance(BallPosition, PlayerPosition)
+				Sleep(0.1)
+			else:
+				loop:
+					Players := GetPlayspace().GetParticipants()
 
-				if (TargetDeflectActive := DeflectActiveByPlayer[TargetPlayer]):
+					if (RoundActive = false):
+						break
 
-					# Successful Deflection
-					if (TargetDeflectActive = true, DeflectionRegistered = false, DistanceToPlayer <= DeflectRange):
-						set DeflectionRegistered = true
+					if (TargetPlayer := Players[TargetIndex], TargetCharacter := TargetPlayer.GetFortCharacter[]):
+						BallPosition := Ball.GetTransform().Translation
+						PlayerPosition := TargetCharacter.GetTransform().Translation
+						DistanceToPlayer := Distance(BallPosition, PlayerPosition)
 
-						if (CurrentTravelTime > 0.3):
-							NewTravelTime := CurrentTravelTime * 0.9
+						if (TargetDeflectActive := DeflectActiveByPlayer[TargetPlayer]):
 
-							if (NewTravelTime < 0.3):
-								set CurrentTravelTime = 0.3
-							else:
-								set CurrentTravelTime = NewTravelTime
+							# Successful Deflection
+							if (TargetDeflectActive = true, DeflectionRegistered = false, DistanceToPlayer <= DeflectRange):
+								set DeflectionRegistered = true
 
-							Print("Ball speed increased!")
+								if (CurrentTravelTime > 0.3):
+									NewTravelTime := CurrentTravelTime * 0.9
 
-						# Avoid eliminated targets
-						if (TargetIndex = 0):
-							if (SecondPlayerEliminated = false, OtherPlayer := Players[1], OtherCharacter := OtherPlayer.GetFortCharacter[]):
-								set TargetIndex = 1
-								set DeflectionRegistered = false
-								TargetChangedEvent.Signal()
-								Print("Ball redirected toward second player!")
-							else:
-								Print("No remaining target.")
-						else:
-							if (FirstPlayerEliminated = false, OtherPlayer := Players[0], OtherCharacter := OtherPlayer.GetFortCharacter[]):
-								set TargetIndex = 0
-								set DeflectionRegistered = false
-								TargetChangedEvent.Signal()
-								Print("Ball redirected toward first player!")
-							else:
-								Print("No remaining target.")
+									if (NewTravelTime < 0.3):
+										set CurrentTravelTime = 0.3
+									else:
+										set CurrentTravelTime = NewTravelTime
 
-					# Eliminate player when the ball hits
-					else if (TargetDeflectActive = false, DistanceToPlayer <= HitRange):
-						set DeflectionRegistered = true
+									Print("Ball speed increased!")
 
-						if (TargetIndex = 0):
-							set FirstPlayerEliminated = true
-							TargetCharacter.Damage(5000.0)
-							Print("First player eliminated!")
+								# Avoid eliminated targets
+								if (TargetIndex = 0):
+									if (SecondPlayerEliminated = false, OtherPlayer := Players[1], OtherCharacter := OtherPlayer.GetFortCharacter[]):
+										set TargetIndex = 1
+										set DeflectionRegistered = false
+										TargetChangedEvent.Signal()
+										Print("Ball redirected toward second player!")
+									else:
+										Print("No remaining target.")
+								else:
+									if (FirstPlayerEliminated = false, OtherPlayer := Players[0], OtherCharacter := OtherPlayer.GetFortCharacter[]):
+										set TargetIndex = 0
+										set DeflectionRegistered = false
+										TargetChangedEvent.Signal()
+										Print("Ball redirected toward first player!")
+									else:
+										Print("No remaining target.")
 
-							if (SecondPlayerEliminated = false):
-								EndRound(1)
-							else:
-								EndRound(-1)
+							# Eliminate player when the ball hits
+							else if (TargetDeflectActive = false, DistanceToPlayer <= HitRange):
+								set DeflectionRegistered = true
 
-						else:
-							set SecondPlayerEliminated = true
-							TargetCharacter.Damage(5000.0)
-							Print("Second player eliminated!")
+								if (TargetIndex = 0):
+									set FirstPlayerEliminated = true
+									TargetCharacter.Damage(5000.0)
+									Print("First player eliminated!")
 
-							if (FirstPlayerEliminated = false):
-								EndRound(0)
-							else:
-								EndRound(-1)
+									if (SecondPlayerEliminated = false):
+										EndRound(1)
+									else:
+										EndRound(-1)
 
-			Sleep(0.05)
+								else:
+									set SecondPlayerEliminated = true
+									TargetCharacter.Damage(5000.0)
+									Print("Second player eliminated!")
+
+									if (FirstPlayerEliminated = false):
+										EndRound(0)
+									else:
+										EndRound(-1)
+
+					Sleep(0.05)
