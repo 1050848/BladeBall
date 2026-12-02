@@ -1,7 +1,3 @@
-# Stores round info
-var PlayerRoundWins : weak_map(player, int) = map{}
-var PlayerLastCompletedRound : weak_map(player, int) = map{}
-
 using { /Fortnite.com/Devices }
 using { /Fortnite.com/Characters }
 using { /Fortnite.com/Playspaces }
@@ -10,6 +6,16 @@ using { /Verse.org/Simulation }
 using { /Verse.org/Verse }
 using { /UnrealEngine.com/Temporary/Diagnostics }
 using { /UnrealEngine.com/Temporary/SpatialMath }
+using { /Fortnite.com/UI }
+using { /UnrealEngine.com/Temporary/UI }
+
+# Stores round info
+var PlayerRoundWins : weak_map(player, int) = map{}
+var PlayerLastCompletedRound : weak_map(player, int) = map{}
+
+# Formats the leaderboard text
+ScoreboardMessage<localizes>(PlayerOneScore : int, PlayerTwoScore : int) : message =
+	"BLADE BALL  |  PLAYER 1: {PlayerOneScore}  |  PLAYER 2: {PlayerTwoScore}"
 
 # Controls Blade Ball gameplay
 blade_ball_manager := class(creative_device):
@@ -49,6 +55,7 @@ blade_ball_manager := class(creative_device):
 	var RoundActive : logic = true
 	var WinnerIndex : int = -1
 	var CurrentRound : int = 1
+	var ScoreboardWidgets : [player]text_block = map{}
 
 	TargetChangedEvent : event() = event(){}
 
@@ -70,6 +77,12 @@ blade_ball_manager := class(creative_device):
 			if:
 				not PlayerLastCompletedRound[Player]
 				set PlayerLastCompletedRound[Player] = 0
+
+		# Create a scoreboard for each player
+		for (Player : HumanPlayers):
+			CreateScoreboard(Player)
+
+		RefreshScoreboard()
 
 		# Determine the current round
 		var HighestCompletedRound : int = 0
@@ -154,13 +167,52 @@ blade_ball_manager := class(creative_device):
 		Player.IsActive[]
 		set PlayerLastCompletedRound[Player] = CompletedRound
 
+	# Creates the scoreboard for one player
+	CreateScoreboard(Player : player):void=
+		if (PlayerUI := GetPlayerUI[Player]):
+			ScoreText := text_block:
+				DefaultText := ScoreboardMessage(0, 0)
+
+			ScoreboardCanvas := canvas:
+				Slots := array:
+					canvas_slot:
+						Anchors := anchors:
+							Minimum := vector2{X := 0.5, Y := 0.05}
+							Maximum := vector2{X := 0.5, Y := 0.05}
+						Offsets := margin{Left := -250.0, Top := 0.0, Right := 500.0, Bottom := 40.0}
+						Alignment := vector2{X := 0.5, Y := 0.0}
+						SizeToContent := true
+						Widget := ScoreText
+
+			PlayerUI.AddWidget(ScoreboardCanvas)
+
+			if (set ScoreboardWidgets[Player] = ScoreText):
+				Print("Scoreboard created!")
+
+	# Updates every player's scoreboard
+	RefreshScoreboard():void=
+		Players := GetPlayspace().GetPlayers()
+
+		var PlayerOneScore : int = 0
+		var PlayerTwoScore : int = 0
+
+		if (PlayerOne := Players[0], Score := PlayerRoundWins[PlayerOne]):
+			set PlayerOneScore = Score
+
+		if (PlayerTwo := Players[1], Score := PlayerRoundWins[PlayerTwo]):
+			set PlayerTwoScore = Score
+
+		for (Player : Players):
+			if (ScoreText := ScoreboardWidgets[Player]):
+				ScoreText.SetText(ScoreboardMessage(PlayerOneScore, PlayerTwoScore))
+
 	EndRound(Winner : int):void=
 		set RoundActive = false
 		set WinnerIndex = Winner
 
 		Players := GetPlayspace().GetParticipants()
 
-		# NEW: Record completed round for all real players
+		# Record completed round for all real players
 		for (Participant : Players):
 			if (UpdateLastCompletedRound[Participant, CurrentRound]):
 				Print("Round progress saved!")
@@ -173,6 +225,8 @@ blade_ball_manager := class(creative_device):
 				if (PlayerTwo := player[Players[1]], ScoreTwo := PlayerRoundWins[PlayerTwo]):
 					Print("Player 2 Score: {ScoreTwo}")
 
+			RefreshScoreboard()
+
 			RoundSettings.EndRound(WinningAgent)
 
 		else if (Winner = 1, WinningAgent := Players[1]):
@@ -182,6 +236,7 @@ blade_ball_manager := class(creative_device):
 
 				if (PlayerOne := player[Players[0]], ScoreOne := PlayerRoundWins[PlayerOne]):
 					Print("Player 1 Score: {ScoreOne}")
+			RefreshScoreboard()
 
 			RoundSettings.EndRound(WinningAgent)
 
