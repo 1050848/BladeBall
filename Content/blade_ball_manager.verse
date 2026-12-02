@@ -1,3 +1,6 @@
+# Stores round info
+var PlayerRoundWins : weak_map(player, int) = map{}
+var PlayerLastCompletedRound : weak_map(player, int) = map{}
 
 using { /Fortnite.com/Devices }
 using { /Fortnite.com/Characters }
@@ -32,16 +35,20 @@ blade_ball_manager := class(creative_device):
 	@editable
 	HitRange : float = 100.0
 
+	@editable
+	TotalRounds : int = 5
+
+
 	var DeflectActiveByPlayer : [agent]logic = map{}
 	var DeflectionRegistered : logic = false
 	var TargetIndex : int = 0
 	var CurrentTravelTime : float = 1.5
 	var BallReference : ?creative_prop = false
-
 	var FirstPlayerEliminated : logic = false
 	var SecondPlayerEliminated : logic = false
 	var RoundActive : logic = true
 	var WinnerIndex : int = -1
+	var CurrentRound : int = 1
 
 	TargetChangedEvent : event() = event(){}
 
@@ -51,6 +58,40 @@ blade_ball_manager := class(creative_device):
 
 		DeflectInput.PressedEvent.Subscribe(OnDeflect)
 		RoundSettings.RoundBeginEvent.Subscribe(OnRoundBegin)
+
+		# Initialize player score data
+		HumanPlayers := GetPlayspace().GetPlayers()
+
+		for (Player : HumanPlayers):
+			if:
+				not PlayerRoundWins[Player]
+				set PlayerRoundWins[Player] = 0
+
+			if:
+				not PlayerLastCompletedRound[Player]
+				set PlayerLastCompletedRound[Player] = 0
+
+		# Determine the current round
+		var HighestCompletedRound : int = 0
+
+		for (Player : HumanPlayers):
+			if (CompletedRound := PlayerLastCompletedRound[Player], CompletedRound > HighestCompletedRound):
+				set HighestCompletedRound = CompletedRound
+
+		# Reset scores after the previous five-round match
+		if (HighestCompletedRound >= TotalRounds):
+			for (Player : HumanPlayers):
+				if (set PlayerRoundWins[Player] = 0):
+					Print("Player score reset!")
+
+				if (set PlayerLastCompletedRound[Player] = 0):
+					Print("Round progress reset!")
+
+			set HighestCompletedRound = 0
+
+		set CurrentRound = HighestCompletedRound + 1
+
+		Print("Starting Round {CurrentRound} of {TotalRounds}!")
 
 		set CurrentTravelTime = BallTravelTime
 		
@@ -98,18 +139,52 @@ blade_ball_manager := class(creative_device):
 	WaitForTargetChange()<suspends>:void=
 		TargetChangedEvent.Await()
 
+	# Adds a win to a player
+	RecordRoundWin(Agent : agent)<decides><transacts>:int=
+		Player := player[Agent]
+		Player.IsActive[]
+		CurrentWins := PlayerRoundWins[Player]
+		NewWins := CurrentWins + 1
+		set PlayerRoundWins[Player] = NewWins
+		NewWins
+
+	# Records the round completed by a player
+	UpdateLastCompletedRound(Agent : agent, CompletedRound : int)<decides><transacts>:void=
+		Player := player[Agent]
+		Player.IsActive[]
+		set PlayerLastCompletedRound[Player] = CompletedRound
+
 	EndRound(Winner : int):void=
 		set RoundActive = false
 		set WinnerIndex = Winner
 
 		Players := GetPlayspace().GetParticipants()
 
+		# NEW: Record completed round for all real players
+		for (Participant : Players):
+			if (UpdateLastCompletedRound[Participant, CurrentRound]):
+				Print("Round progress saved!")
+
 		if (Winner = 0, WinningAgent := Players[0]):
-			Print("PLAYER 1 WINS!")
+			if (NewScore := RecordRoundWin[WinningAgent]):
+				Print("PLAYER 1 WINS!")
+				Print("Player 1 Score: {NewScore}")
+
+				if (PlayerTwo := player[Players[1]], ScoreTwo := PlayerRoundWins[PlayerTwo]):
+					Print("Player 2 Score: {ScoreTwo}")
+
 			RoundSettings.EndRound(WinningAgent)
+
 		else if (Winner = 1, WinningAgent := Players[1]):
-			Print("PLAYER 2 WINS!")
+			if (NewScore := RecordRoundWin[WinningAgent]):
+				Print("PLAYER 2 WINS!")
+				Print("Player 2 Score: {NewScore}")
+
+				if (PlayerOne := player[Players[0]], ScoreOne := PlayerRoundWins[PlayerOne]):
+					Print("Player 1 Score: {ScoreOne}")
+
 			RoundSettings.EndRound(WinningAgent)
+
 		else:
 			Print("DRAW! Both players eliminated.")
 
